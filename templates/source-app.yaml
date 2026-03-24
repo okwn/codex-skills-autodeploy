@@ -1,0 +1,50 @@
+apiVersion: deploy-intent/v1
+kind: SourceApp
+
+metadata:
+  name: ""
+  description: ""
+
+spec:
+  source:
+    provider: github
+    repository: ""
+    branch: main
+
+  runtime:
+    language: node
+    version: "18"
+    packageManager: npm
+
+  build:
+    strategy: nixpacks
+    buildCommand: npm run build
+    startCommand: node dist/index.js
+
+  runtimeConfig:
+    port: 3000
+    visibility: private
+    healthCheck:
+      type: http
+      path: /health
+      intervalSeconds: 30
+      timeoutSeconds: 10
+      retries: 3
+    resources:
+      memoryLimit: 512m
+      cpuLimit: "0.5"
+    restartPolicy: unless-stopped
+
+  env:
+    - key: NODE_ENV
+      value: production
+
+  secrets:
+    - key: DATABASE_URL
+      placeholder: ${DATABASE_URL}
+      description: ""
+      isBuildTime: false
+
+  targets:
+    - platform: coolify
+      projectId: ${COOLIFY_PROJECT_ID}

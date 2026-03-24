@@ -1,0 +1,107 @@
+# deploy.intent.yaml — Express.js API
+#
+# Node.js REST API deployed as a source app via nixpacks.
+# Handles: JWT auth, PostgreSQL connections, background workers.
+#
+# Platforms: Coolify, Dokploy
+#
+# Replace ${PLACEHOLDER} values with your actual project IDs and secrets.
+
+apiVersion: deploy-intent/v1
+kind: SourceApp
+
+metadata:
+  name: express-api
+  description: Express.js REST API with JWT auth and PostgreSQL
+  version: 2.1.0
+  owner: backend-team
+  labels:
+    tier: api
+    team: backend
+
+spec:
+  source:
+    provider: github
+    repository: acme-corp/express-api
+    branch: main
+
+  runtime:
+    language: node
+    version: "18"
+    packageManager: npm
+
+  build:
+    strategy: nixpacks
+    buildCommand: npm run build
+    startCommand: npm start
+
+  runtimeConfig:
+    port: 3000
+    visibility: public
+    healthCheck:
+      type: http
+      path: /health
+      intervalSeconds: 30
+      timeoutSeconds: 5
+      retries: 3
+      startPeriodSeconds: 15
+    resources:
+      memoryLimit: 512m
+      cpuLimit: "0.5"
+      memoryReservation: 256m
+    restartPolicy: unless-stopped
+
+  domains:
+    - fqdn: api.example.com
+      https: true
+      onlySupportSubs: false
+      enableAuth: false
+
+  env:
+    - key: NODE_ENV
+      value: production
+      isSecret: false
+    - key: PORT
+      value: "3000"
+      isSecret: false
+    - key: LOG_LEVEL
+      value: info
+      isSecret: false
+    - key: CORS_ORIGINS
+      value: https://app.example.com
+      isSecret: false
+
+  secrets:
+    - key: DATABASE_URL
+      placeholder: ${DATABASE_URL}
+      description: PostgreSQL connection string (postgresql://user:pass@host:5432/db)
+      isBuildTime: false
+    - key: JWT_SECRET
+      placeholder: ${JWT_SECRET}
+      description: JWT signing secret (min 32 characters)
+      isBuildTime: false
+    - key: REDIS_URL
+      placeholder: ${REDIS_URL}
+      description: Redis connection string (redis://host:6379)
+      isBuildTime: false
+
+  targets:
+    - platform: coolify
+      projectId: ${COOLIFY_PROJECT_ID}
+      environment: production
+    - platform: dokploy
+      projectId: ${DOKPLOY_PROJECT_ID}
+      environment: production
+
+  verification:
+    enabled: true
+    type: http
+    url: https://api.example.com/health
+    expectedStatus: 200
+    timeoutSeconds: 60
+    retries: 5
+
+  rollback:
+    preservePrevious: true
+    maxVersions: 5
+    autoRollbackOnFailure: false

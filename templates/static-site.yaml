@@ -1,0 +1,92 @@
+# deploy.intent.yaml — Static Frontend (Vite + React)
+#
+# Static site deployed with nixpacks. Built output served via Nginx.
+# Handles: marketing site, documentation, SPAs with API backend.
+#
+# Platforms: Coolify, Dokploy
+#
+# Replace ${PLACEHOLDER} values with your actual project IDs and secrets.
+
+apiVersion: deploy-intent/v1
+kind: StaticSite
+
+metadata:
+  name: marketing-site
+  description: Marketing website with Vite + React
+  version: 1.5.0
+  owner: frontend-team
+  labels:
+    tier: frontend
+    team: marketing
+
+spec:
+  source:
+    provider: github
+    repository: acme-corp/marketing-site
+    branch: main
+
+  runtime:
+    language: node
+    version: "18"
+    packageManager: npm
+
+  build:
+    strategy: nixpacks
+    buildCommand: npm run build
+    startCommand: npm run preview
+
+  runtimeConfig:
+    port: 3000
+    visibility: public
+    healthCheck:
+      type: http
+      path: /
+      intervalSeconds: 60
+      timeoutSeconds: 10
+      retries: 3
+      startPeriodSeconds: 10
+    resources:
+      memoryLimit: 256m
+      cpuLimit: "0.25"
+      memoryReservation: 128m
+    restartPolicy: unless-stopped
+
+  domains:
+    - fqdn: www.example.com
+      https: true
+    - fqdn: example.com
+      https: true
+      redirectTo: www.example.com
+
+  env:
+    - key: VITE_API_URL
+      value: https://api.example.com
+      isSecret: false
+    - key: VITE_APP_VERSION
+      value: "1.5.0"
+      isSecret: false
+    - key: VITE_SENTRY_DSN
+      placeholder: ${VITE_SENTRY_DSN}
+      description: Sentry Data Source Name for error tracking
+      isBuildTime: false
+
+  targets:
+    - platform: coolify
+      projectId: ${COOLIFY_PROJECT_ID}
+      environment: production
+    - platform: dokploy
+      projectId: ${DOKPLOY_PROJECT_ID}
+      environment: production
+
+  verification:
+    enabled: true
+    type: http
+    url: https://www.example.com
+    expectedStatus: 200
+    timeoutSeconds: 30
+    retries: 3
+
+  rollback:
+    preservePrevious: true
+    maxVersions: 10
+    autoRollbackOnFailure: false

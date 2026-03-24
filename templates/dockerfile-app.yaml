@@ -1,0 +1,99 @@
+# deploy.intent.yaml — Dockerfile App
+#
+# Application deployed from a custom Dockerfile in the repository.
+# Use when nixpacks/buildpacks cannot handle your build requirements.
+#
+# Platforms: Coolify, Dokploy
+#
+# Replace ${PLACEHOLDER} values with your actual project IDs and secrets.
+
+apiVersion: deploy-intent/v1
+kind: DockerfileApp
+
+metadata:
+  name: custom-api
+  description: Node.js API deployed via custom Dockerfile
+  version: 3.0.0
+  owner: backend-team
+  labels:
+    tier: api
+    team: backend
+
+spec:
+  source:
+    provider: github
+    repository: acme-corp/custom-api
+    branch: main
+    path: /
+
+  runtime:
+    language: node
+    version: "18"
+    packageManager: npm
+
+  build:
+    strategy: dockerfile
+    dockerfile: Dockerfile.prod
+    context: ./
+    args:
+      NODE_ENV: production
+
+  runtimeConfig:
+    port: 3000
+    visibility: public
+    healthCheck:
+      type: http
+      path: /health
+      intervalSeconds: 30
+      timeoutSeconds: 5
+      retries: 3
+      startPeriodSeconds: 15
+    resources:
+      memoryLimit: 512m
+      cpuLimit: "0.5"
+      memoryReservation: 256m
+    restartPolicy: unless-stopped
+
+  domains:
+    - fqdn: api.example.com
+      https: true
+      enableAuth: false
+
+  env:
+    - key: NODE_ENV
+      value: production
+      isSecret: false
+    - key: PORT
+      value: "3000"
+      isSecret: false
+
+  secrets:
+    - key: DATABASE_URL
+      placeholder: ${DATABASE_URL}
+      description: PostgreSQL connection string
+      isBuildTime: false
+    - key: API_KEY
+      placeholder: ${API_KEY}
+      description: Third-party API key
+      isBuildTime: false
+
+  targets:
+    - platform: coolify
+      projectId: ${COOLIFY_PROJECT_ID}
+      environment: production
+    - platform: dokploy
+      projectId: ${DOKPLOY_PROJECT_ID}
+      environment: production
+
+  verification:
+    enabled: true
+    type: http
+    url: https://api.example.com/health
+    expectedStatus: 200
+    timeoutSeconds: 60
+    retries: 5
+
+  rollback:
+    preservePrevious: true
+    maxVersions: 5
+    autoRollbackOnFailure: false

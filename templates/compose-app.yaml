@@ -1,0 +1,113 @@
+# deploy.intent.yaml — Docker Compose Stack
+#
+# Multi-service deployment via docker-compose.yml.
+# Services: web (nginx reverse proxy), api (Node.js), worker (background jobs),
+#           db (PostgreSQL), redis (cache).
+#
+# Platforms: Coolify, Dokploy
+#
+# Replace ${PLACEHOLDER} values with your actual project IDs and secrets.
+
+apiVersion: deploy-intent/v1
+kind: ComposeApp
+
+metadata:
+  name: production-stack
+  description: Full production stack with web, API, worker, PostgreSQL, Redis
+  version: 3.0.0
+  owner: platform-team
+  labels:
+    tier: fullstack
+    team: platform
+
+spec:
+  source:
+    provider: github
+    repository: acme-corp/production-stack
+    branch: main
+    path: /
+
+  runtime:
+    language: docker
+
+  compose:
+    file: ./docker-compose.yml
+
+  runtimeConfig:
+    visibility: public
+    restartPolicy: unless-stopped
+    healthCheck:
+      type: http
+      path: /health
+      intervalSeconds: 30
+      timeoutSeconds: 10
+      retries: 3
+
+  domains:
+    - fqdn: app.example.com
+      https: true
+      path: /
+    - fqdn: api.example.com
+      https: true
+      path: /api
+
+  env:
+    - key: NODE_ENV
+      value: production
+      isSecret: false
+    - key: LOG_LEVEL
+      value: info
+      isSecret: false
+
+  secrets:
+    - key: DATABASE_URL
+      placeholder: ${DATABASE_URL}
+      description: PostgreSQL connection string
+      isBuildTime: false
+    - key: REDIS_PASSWORD
+      placeholder: ${REDIS_PASSWORD}
+      description: Redis AUTH password
+      isBuildTime: false
+    - key: JWT_SECRET
+      placeholder: ${JWT_SECRET}
+      description: JWT signing secret
+      isBuildTime: false
+
+  volumes:
+    - name: postgres_data
+      type: volume
+      path: /var/lib/postgresql/data
+    - name: redis_data
+      type: volume
+      path: /data
+
+  databases:
+    - type: postgresql
+      version: "15"
+      ephemeral: false
+      connectionUrlRef: DATABASE_URL
+    - type: redis
+      version: "7"
+      ephemeral: false
+      connectionUrlRef: REDIS_PASSWORD
+
+  targets:
+    - platform: coolify
+      projectId: ${COOLIFY_PROJECT_ID}
+      environment: production
+    - platform: dokploy
+      projectId: ${DOKPLOY_PROJECT_ID}
+      environment: production
+
+  verification:
+    enabled: true
+    type: http
+    url: https://app.example.com/health
+    expectedStatus: 200
+    timeoutSeconds: 60
+    retries: 5
+
+  rollback:
+    preservePrevious: true
+    maxVersions: 3
+    autoRollbackOnFailure: true

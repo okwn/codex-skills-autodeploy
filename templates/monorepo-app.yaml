@@ -1,0 +1,99 @@
+# deploy.intent.yaml — Monorepo App
+#
+# Monorepo with multiple sub-packages (frontend, API, shared libs).
+# Deploys the `api` subdirectory as a source app.
+# Uses turbo/pnpm workspaces.
+#
+# Platforms: Coolify, Dokploy
+#
+# Replace ${PLACEHOLDER} values with your actual project IDs and secrets.
+
+apiVersion: deploy-intent/v1
+kind: SourceApp
+
+metadata:
+  name: monorepo-api
+  description: API package from a pnpm/turbo monorepo
+  version: 1.0.0
+  owner: platform-team
+  labels:
+    tier: api
+    team: platform
+
+spec:
+  source:
+    provider: github
+    repository: acme-corp/my-app
+    branch: main
+    path: /packages/api
+
+  runtime:
+    language: node
+    version: "18"
+    packageManager: npm
+
+  build:
+    strategy: nixpacks
+    installCommand: npm install -w packages/api
+    buildCommand: npm run build -w packages/api
+    startCommand: npm run start -w packages/api
+
+  runtimeConfig:
+    port: 4000
+    visibility: public
+    healthCheck:
+      type: http
+      path: /health
+      intervalSeconds: 30
+      timeoutSeconds: 5
+      retries: 3
+      startPeriodSeconds: 15
+    resources:
+      memoryLimit: 512m
+      cpuLimit: "0.5"
+      memoryReservation: 256m
+    restartPolicy: unless-stopped
+
+  domains:
+    - fqdn: api.example.com
+      https: true
+      enableAuth: false
+
+  env:
+    - key: NODE_ENV
+      value: production
+      isSecret: false
+    - key: PORT
+      value: "4000"
+      isSecret: false
+
+  secrets:
+    - key: DATABASE_URL
+      placeholder: ${DATABASE_URL}
+      description: PostgreSQL connection string
+      isBuildTime: false
+    - key: JWT_SECRET
+      placeholder: ${JWT_SECRET}
+      description: JWT signing secret
+      isBuildTime: false
+
+  targets:
+    - platform: coolify
+      projectId: ${COOLIFY_PROJECT_ID}
+      environment: production
+    - platform: dokploy
+      projectId: ${DOKPLOY_PROJECT_ID}
+      environment: production
+
+  verification:
+    enabled: true
+    type: http
+    url: https://api.example.com/health
+    expectedStatus: 200
+    timeoutSeconds: 60
+    retries: 5
+
+  rollback:
+    preservePrevious: true
+    maxVersions: 5
+    autoRollbackOnFailure: false
